@@ -1,0 +1,38 @@
+# Builds the docs and sends screenshots of their component pages, in light and
+# dark mode, to VisualCI, which compares each one with the approved version and
+# shows what changed for review.
+name: VisualCI
+
+on:
+  push:
+    branches: [dev]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    env:
+      VISUALCI_OUT: ${{ github.workspace }}/visualci-out
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec turbo build --filter=@tabler/docs
+      - run: pnpm --dir screenshots exec playwright install --with-deps chromium
+      - run: node tests/visualci/screenshots.mjs
+      - run: ls visualci-out | wc -l
+      - uses: DocSpring/visualci/clients/github-action@v0.2.32
+        with:
+          token: ${{ secrets.VISUALCI_TOKEN }}
+          upload: visualci-out
